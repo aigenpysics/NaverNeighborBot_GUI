@@ -40,7 +40,7 @@ class FriendAddClass(QThread):
 
             id = id.replace('\n', '')
             self.UsedIds.append(id)
-            url = f'https://m.blog.naver.com/BuddyAddForm.naver?blogId={id}&returnUrl=https%253A%252F%252Fm.blog.naver.com%252F{id}'
+            url = f'https://search.naver.com/search.naver?ssc=tab.blog.all&query={id}&sm=tab_opt&nso=so%3Add%2Cp%3Aall'
             try:
                 self.driver.get(url)
                 # 서로이웃버튼 클릭
