@@ -2,3 +2,6 @@ Naverids.txt
 user_data.txt
 user_login.txt
 user_message.txt
+db_config.py
+__pycache__/
+.venv312/

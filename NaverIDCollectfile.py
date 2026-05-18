@@ -9,6 +9,15 @@ def resource_path(relative_path):
     base_path = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(base_path, relative_path)
 
+def data_path(relative_path):
+    """ 사용자 데이터용 쓰기 가능 경로. onefile EXE 옆 폴더에 영구 저장
+    (main.py 의 data_path 와 동일 규칙 → NaverIds.txt 경로 일치 보장). """
+    if getattr(sys, 'frozen', False):
+        base_path = os.path.dirname(sys.executable)
+    else:
+        base_path = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base_path, relative_path)
+
 class NaverIdCollectClass(QThread):
     # 스레드 간 통신을 위한 시그널 정의
     update_status = pyqtSignal(str)
@@ -53,7 +62,7 @@ class NaverIdCollectClass(QThread):
 
             # 중복 제거
             cnt = 0
-            with open(resource_path('NaverIds.txt'), 'a', encoding='utf-8') as file:
+            with open(data_path('NaverIds.txt'), 'a', encoding='utf-8') as file:
                 for id_item in self.IdList:
                     if not "http" in id_item:
                         cnt += 1

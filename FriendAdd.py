@@ -16,6 +16,15 @@ def resource_path(relative_path):
     base_path = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(base_path, relative_path)
 
+def data_path(relative_path):
+    """ 사용자 데이터용 쓰기 가능 경로. onefile EXE 옆 폴더에 영구 저장
+    (main.py 의 data_path 와 동일 규칙 → NaverIds.txt 경로 일치 보장). """
+    if getattr(sys, 'frozen', False):
+        base_path = os.path.dirname(sys.executable)
+    else:
+        base_path = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base_path, relative_path)
+
 class FriendAddClass(QThread):
     update_signal = pyqtSignal(str)  # Define a signal to send updates
     finished_signal = pyqtSignal(int) 
@@ -89,7 +98,7 @@ class FriendAddClass(QThread):
                             self.driver.quit()
                             ids = [id for id in self.ids if id not in self.UsedIds]
                             #서이요청 보낸 아이디 중복 제거
-                            with open(resource_path('NaverIds.txt'), 'w', encoding='utf-8') as file:
+                            with open(data_path('NaverIds.txt'), 'w', encoding='utf-8') as file:
                                 for id in ids:
                                     file.write(id)
                             return 

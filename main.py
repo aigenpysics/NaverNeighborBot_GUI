@@ -20,6 +20,8 @@ import MainUi
 import Setting
 import DeleteUi
 
+import ClientDatabase
+
 """
 환경: python 3.9.16 my_proj:conda
 """
@@ -28,6 +30,32 @@ def resource_path(relative_path):
     """ Get absolute path to resource, works for dev and for PyInstaller """
     base_path = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(base_path, relative_path)
+
+def data_path(relative_path):
+    """ 사용자 데이터(로그인/네이버계정/메시지/수집ID)용 '쓰기 가능' 경로.
+    onefile EXE 에서 sys._MEIPASS 는 실행 시 임시폴더라 종료되면 사라진다.
+    따라서 frozen 일 때는 실행파일(EXE) 옆 폴더에 영구 저장한다. """
+    if getattr(sys, 'frozen', False):
+        base_path = os.path.dirname(sys.executable)
+    else:
+        base_path = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base_path, relative_path)
+
+def _configure_qt_plugin_path():
+    """Qt 플랫폼 플러그인(qwindows.dll) 경로를 명시적으로 등록.
+    일부 환경에서 Qt 가 플러그인을 자동 탐색하지 못해
+    'no Qt platform plugin could be initialized' 오류로 죽는 것을 방지한다."""
+    try:
+        import PyQt5
+        plugins = os.path.join(os.path.dirname(PyQt5.__file__), "Qt5", "plugins")
+        if os.path.isdir(plugins):
+            os.environ.setdefault(
+                "QT_QPA_PLATFORM_PLUGIN_PATH",
+                os.path.join(plugins, "platforms"),
+            )
+            QApplication.addLibraryPath(plugins)
+    except Exception:
+        pass
 
 class Parent(QDialog):
     def __init__(self):
@@ -79,7 +107,7 @@ class MyWindow(QMainWindow,Parent):
         self.HowToUse.clicked.connect(self.manul_link)
         self.InstaLInk.clicked.connect(self.insta_link)
         try:
-            with open(resource_path('user_login.txt'), 'r', encoding='utf-8') as file:
+            with open(data_path('user_login.txt'), 'r', encoding='utf-8') as file:
                 lines = file.readlines()
                 if lines:
                     self.ID.setText(lines[0].strip()) 
@@ -101,28 +129,33 @@ class MyWindow(QMainWindow,Parent):
             self.widget.show()
         else:
             self.show_alert('로그인 실패 \n아이디와 패스워드를 다시 입력해주세요.')
+    def _save_login(self):
+        if self.LoginFlag:
+            with open(data_path('user_login.txt'), 'w', encoding='utf-8') as file:
+                file.write(f"{self.ID.text()}\n{self.PW.text()}\n")
     def Login(self):
-        if self.ID.text() == 'admin' and self.PW.text() == "1004":
-            if self.LoginFlag:
-                with open(resource_path('user_login.txt'), 'w', encoding='utf-8') as file:
-                        file.write(f"{self.ID.text()}\n{self.PW.text()}\n")
+        eid = self.ID.text()
+        epw = self.PW.text()
+
+        # 1) 오프라인 폴백: 관리자 계정 (네트워크/Atlas 장애 대비)
+        if eid == 'admin' and epw == "1004":
+            self._save_login()
             return 1
-        elif self.ID.text() == '1q2w3e34r' and self.PW.text() == "1q2w3e4r!!":
-            if self.LoginFlag:
-                with open(resource_path('user_login.txt'), 'w', encoding='utf-8') as file:
-                        file.write(f"{self.ID.text()}\n{self.PW.text()}\n")
+
+        # 2) MongoDB Atlas 라이선스 인증
+        try:
+            status = ClientDatabase.authenticate(eid, epw)
+        except ClientDatabase.DBUnavailableError:
+            self.show_alert('서버에 연결할 수 없습니다.\n인터넷 연결을 확인하거나 관리자에게 문의하세요.')
+            return 2
+
+        if status == "ok":
+            self._save_login()
             return 1
-        elif self.ID.text() == 'silpo' and self.PW.text() == "silpo591228":
-            if self.LoginFlag:
-                with open(resource_path('user_login.txt'), 'w', encoding='utf-8') as file:
-                        file.write(f"{self.ID.text()}\n{self.PW.text()}\n")
-            return 1
-        elif self.ID.text() == 'msukimsp' and self.PW.text() == "677899sp":
-            if self.LoginFlag:
-                with open(resource_path('user_login.txt'), 'w', encoding='utf-8') as file:
-                        file.write(f"{self.ID.text()}\n{self.PW.text()}\n")
-            return 1
-        else:
+        elif status == "expired":
+            self.show_alert('사용 기간이 만료되었습니다.\n관리자에게 문의하세요.')
+            return 2
+        else:  # "invalid"
             return 2
     def insta_link(self):
         url = r"https://www.instagram.com/onetouch_sol/" 
@@ -176,21 +209,21 @@ class SecondWindow(QMainWindow,Parent):
 
 #        self.driver = webdriver.Chrome(ChromeDriverManager().install())
         try:
-            with open(resource_path('user_data.txt'), 'r', encoding='utf-8') as file:
+            with open(data_path('user_data.txt'), 'r', encoding='utf-8') as file:
                 lines = file.readlines()
                 if lines:
                     self.NaverId = lines[0].strip()
                     if len(lines) > 1:
                         self.NaverPw = lines[1].strip()
             try:
-                with open(resource_path('user_message.txt'), 'r', encoding='utf-8') as file:
+                with open(data_path('user_message.txt'), 'r', encoding='utf-8') as file:
                         self.AutoMessage = file.read().strip()
                 
                 NaverLogin = NaverLoginClass(self.driver,self.NaverId, self.NaverPw)
                 NaverLoginReturn = NaverLogin.run()
                 if NaverLoginReturn == 1:
                     try:
-                        with open(resource_path(r'NaverIds.txt'), 'r', encoding='utf-8') as file:
+                        with open(data_path('NaverIds.txt'), 'r', encoding='utf-8') as file:
                             ids = file.readlines()
                         self.friend_thread = FriendAddClass(self.driver,ids, self.AutoMessage,self.GroupSelect.value())
                         self.friend_thread.update_signal.connect(self.update_gui)
@@ -212,7 +245,7 @@ class SecondWindow(QMainWindow,Parent):
     def handle_finished(self, result):
         print("handle_finished 호출", result)
         if result == 2:
-            with open(resource_path('NaverIds.txt'), 'w', encoding='utf-8') as file:
+            with open(data_path('NaverIds.txt'), 'w', encoding='utf-8') as file:
                 file.write('')
             self.driver.quit()
             self.show_alert("서로이웃추가 종료\n더 요청을 보내려면 아이디를 추가로 수집하세요.")
@@ -239,7 +272,7 @@ class ThirdWindow(QMainWindow,Parent):
 
 #        self.driver = webdriver.Chrome(ChromeDriverManager().install())
         try:
-            with open(resource_path('user_data.txt'), 'r') as file:
+            with open(data_path('user_data.txt'), 'r') as file:
                 lines = file.readlines()
                 if lines:
                     self.NaverId = lines[0].strip()
@@ -270,7 +303,7 @@ class FirthdWindow(QMainWindow,Parent):
         self.SaveMessage.clicked.connect(self.save_message)
         self.driver = None
         try:
-            with open(resource_path('user_data.txt'), 'r') as file:
+            with open(data_path('user_data.txt'), 'r') as file:
                 lines = file.readlines()
                 if lines:
                     self.Id.setText(lines[0].strip())
@@ -279,7 +312,7 @@ class FirthdWindow(QMainWindow,Parent):
             pass
         
         try:
-            with open(resource_path('user_message.txt'), 'r', encoding='utf-8') as file:
+            with open(data_path('user_message.txt'), 'r', encoding='utf-8') as file:
                     self.Message.setText(file.read().strip())
         except:
             pass
@@ -292,7 +325,7 @@ class FirthdWindow(QMainWindow,Parent):
             NaverLogin = NaverLoginClass(self.driver,self.Id.text(), self.Pw.text())
             NaverLoginReturn = NaverLogin.run()
             if NaverLoginReturn == 1:
-                with open(resource_path('user_data.txt'), 'w', encoding='utf-8') as file:
+                with open(data_path('user_data.txt'), 'w', encoding='utf-8') as file:
                     file.write(f"{self.Id.text()}\n{self.Pw.text()}\n")
                     self.show_alert("네이버 로그인 성공")
                 self.driver.quit()
@@ -302,12 +335,13 @@ class FirthdWindow(QMainWindow,Parent):
             self.driver.quit()
             self.show_alert("네이버 아이디를 먼저 입력해주세요.")
     def save_message(self):
-        with open(resource_path('user_message.txt'), 'w', encoding='utf-8') as file: 
+        with open(data_path('user_message.txt'), 'w', encoding='utf-8') as file: 
             file.write(self.Message.text())
         self.show_alert("저장 완료")
 
  
 if __name__ == "__main__":
+    _configure_qt_plugin_path()
     app = QApplication(sys.argv)
     myWindow = MyWindow()
 

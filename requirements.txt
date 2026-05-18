@@ -1,0 +1,6 @@
+PyQt5
+selenium
+webdriver-manager
+pymongo>=4.6
+dnspython>=2.4
+pyperclip
